@@ -1,0 +1,10 @@
+fastapi>=0.104
+uvicorn[standard]>=0.24
+starlette<0.47
+pydantic>=2.0
+jinja2>=3.1
+python-multipart>=0.0.6
+itsdangerous>=2.1
+# tzdata — so ``zoneinfo`` can resolve "Asia/Jerusalem" on platforms
+# that don't ship an IANA tz database (Windows, slim Docker images).
+tzdata>=2024.1
