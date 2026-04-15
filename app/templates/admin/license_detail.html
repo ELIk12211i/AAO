@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block title %}License {{ license.serial_key }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <a href="/admin/licenses" class="small text-decoration-none mb-2 d-inline-block">
+      <i class="bi bi-chevron-right"></i> חזרה לרשימה
+    </a>
+    <h1 class="page-title mono-title">
+      {{ license.serial_key }}
+      {% set lic = license %}
+      {% include "admin/_status_badge.html" %}
+    </h1>
+    <p class="page-sub">
+      {% if license.customer_name %}{{ license.customer_name }}{% endif %}
+      {% if license.customer_email %}<span class="text-muted">· {{ license.customer_email }}</span>{% endif %}
+    </p>
+  </div>
+  <div class="page-actions d-flex gap-2 flex-wrap">
+    {% if license.status != 'disabled' %}
+      <button type="button" class="btn btn-outline-danger"
+              data-bs-toggle="modal" data-bs-target="#disableModal">
+        <i class="bi bi-x-octagon ms-1"></i> השבת
+      </button>
+    {% else %}
+      <form method="post" action="/admin/licenses/{{ license.serial_key }}/enable" class="d-inline">
+        <button type="submit" class="btn btn-outline-success">
+          <i class="bi bi-check-circle ms-1"></i> הפעל
+        </button>
+      </form>
+    {% endif %}
+    <button type="button" class="btn btn-outline-warning"
+            data-bs-toggle="modal" data-bs-target="#resetModal">
+      <i class="bi bi-arrow-counterclockwise ms-1"></i> אפס מכונה
+    </button>
+    <button type="button" class="btn btn-outline-primary"
+            data-bs-toggle="modal" data-bs-target="#extendModal">
+      <i class="bi bi-calendar-plus ms-1"></i> הארכה
+    </button>
+    <button type="button" class="btn btn-danger"
+            data-bs-toggle="modal" data-bs-target="#deleteModal">
+      <i class="bi bi-trash ms-1"></i> מחק
+    </button>
+  </div>
+</div>
+
+{% if license.status == 'disabled' %}
+<div class="alert alert-danger alert-disable">
+  <strong><i class="bi bi-x-octagon-fill ms-1"></i> רישיון זה מושבת.</strong>
+  <div class="small mt-1">
+    {% if license.disabled_at %}הושבת ב־{{ license.disabled_at|localdt }}{% endif %}
+    {% if license.disabled_by %} · ע"י {{ license.disabled_by }}{% endif %}
+    {% if license.disabled_reason %}<div>סיבה: {{ license.disabled_reason }}</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header"><h2 class="card-title mb-0">פרטי הרישיון</h2></div>
+      <div class="card-body">
+        <dl class="detail-grid">
+          <dt>סוג</dt>
+          <dd>{% set lic = license %}{% include "admin/_type_badge.html" %}</dd>
+
+          <dt>מפתח</dt>
+          <dd>
+            <code class="mono-key">{{ license.serial_key }}</code>
+            <button type="button" class="btn btn-link btn-sm p-0 copy-btn ms-1"
+                    data-copy-text="{{ license.serial_key }}">
+              <i class="bi bi-clipboard"></i>
+            </button>
+          </dd>
+
+          <dt>IP של מחשב</dt>
+          <dd>
+            {% if license.machine_id %}
+              <code class="mono-small">{{ license.machine_id }}</code>
+              <button type="button" class="btn btn-link btn-sm p-0 copy-btn ms-1"
+                      data-copy-text="{{ license.machine_id }}">
+                <i class="bi bi-clipboard"></i>
+              </button>
+            {% else %}
+              <span class="text-muted">לא מחובר</span>
+            {% endif %}
+          </dd>
+
+          <dt>נוצר</dt>
+          <dd>{{ license.created_at|localdt }}</dd>
+
+          <dt>הופעל</dt>
+          <dd>{{ license.activated_at|localdt }}</dd>
+
+          <dt>תפוגה</dt>
+          <dd>
+            {% if license.expires_at %}{{ license.expires_at|localdt }}
+            {% elif license.license_type == 'lifetime' %}<span class="text-muted">ללא תפוגה</span>
+            {% else %}—{% endif %}
+          </dd>
+
+          <dt>ולידציה אחרונה</dt>
+          <dd>{{ license.last_validation_at|localdt }}</dd>
+
+          <dt>אימות הבא (עד)</dt>
+          <dd>
+            {% if license.next_validation_due_at %}
+              {{ license.next_validation_due_at|localdt }}
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </dd>
+
+          <dt>סטטוס אימות</dt>
+          <dd>
+            {% if license.validation_status %}
+              <span class="badge bg-{{ 'success' if license.validation_status == 'success' else 'warning text-dark' if license.validation_status in ['offline','unused',''] else 'danger' }}">
+                {{ license.validation_status }}
+              </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </dd>
+
+          <dt>הודעת אימות</dt>
+          <dd>
+            {% if license.validation_message %}
+              {{ license.validation_message }}
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </dd>
+
+          <dt>אימייל לקוח</dt>
+          <dd>{{ license.customer_email or '—' }}</dd>
+
+          <dt>הערות</dt>
+          <dd>{% if license.notes %}<div class="notes-block">{{ license.notes }}</div>{% else %}—{% endif %}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header"><h2 class="card-title mb-0">הפעלות ({{ activations|length }})</h2></div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Machine</th>
+              <th>סטטוס</th>
+              <th>הופעל</th>
+              <th>נראה לאחרונה</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for a in activations %}
+            <tr>
+              <td><code class="mono-small" title="{{ a.machine_id }}">{{ a.machine_id or '—' }}</code></td>
+              <td><span class="status-badge status-{{ a.status|default('other') }}">{{ a.status or '—' }}</span></td>
+              <td class="small text-muted">{{ a.activated_at|localdate }}</td>
+              <td class="small text-muted">{{ a.last_seen_at|localdate }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3">אין הפעלות.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h2 class="card-title mb-0">אירועים ({{ events|length }})</h2>
+    <a href="/admin/events?serial_key={{ license.serial_key }}" class="small">הצג הכל <i class="bi bi-chevron-left"></i></a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>זמן</th>
+          <th>סוג</th>
+          <th>הודעה</th>
+          <th>Actor</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for ev in events %}
+        <tr>
+          <td class="small text-muted" style="white-space:nowrap;">{{ ev.created_at|localdt }}</td>
+          <td><span class="event-badge event-{{ ev.event_type|default('unknown') }}">{{ ev.event_type }}</span></td>
+          <td class="small">{{ ev.message or '—' }}</td>
+          <td class="small text-muted">{{ ev.actor or '—' }}</td>
+          <td class="small text-muted"><code class="mono-small">{{ ev.ip or '—' }}</code></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-3">אין אירועים.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Disable Modal -->
+<div class="modal fade" id="disableModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="/admin/licenses/{{ license.serial_key }}/disable">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-x-octagon text-danger ms-1"></i> השבתת רישיון</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p>הרישיון יושבת והלקוח לא יוכל להשתמש בו. ניתן להפעיל מחדש בכל עת.</p>
+        <label class="form-label">סיבה (לא חובה)</label>
+        <input type="text" name="reason" class="form-control" placeholder="למשל: תשלום לא התקבל">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ביטול</button>
+        <button type="submit" class="btn btn-danger">השבת רישיון</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reset Modal -->
+<div class="modal fade" id="resetModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="/admin/licenses/{{ license.serial_key }}/reset">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-arrow-counterclockwise text-warning ms-1"></i> איפוס מכונה</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-warning small">
+          <strong>אזהרה:</strong> פעולה זו תנתק את הרישיון מהמכונה הנוכחית.
+          הלקוח יוכל להפעיל את הרישיון מחדש על מכונה אחרת.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ביטול</button>
+        <button type="submit" class="btn btn-warning">אפס מכונה</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="/admin/licenses/{{ license.serial_key }}/delete">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-trash text-danger ms-1"></i> מחיקת רישיון</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-danger small mb-3">
+          <strong>אזהרה:</strong> פעולה זו מוחקת את הרישיון לצמיתות
+          ולא ניתנת לביטול.
+        </div>
+        <p class="mb-2">הרישיון <code class="mono-key">{{ license.serial_key }}</code> יימחק מהמערכת
+        יחד עם כל היסטוריית ההפעלות שלו.</p>
+        <p class="text-muted small mb-2">אם ברצונך לחסום את הרישיון באופן זמני,
+        השתמש ב<strong>השבתה</strong> במקום מחיקה.</p>
+        <label class="form-label mt-2">כדי לאשר, הקלד <code>מחק</code> כאן:</label>
+        <input type="text" class="form-control" id="deleteConfirmInput"
+               autocomplete="off" placeholder="מחק">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ביטול</button>
+        <button type="submit" class="btn btn-danger" id="deleteConfirmBtn" disabled>
+          <i class="bi bi-trash ms-1"></i> מחק לצמיתות
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Extend Modal -->
+<div class="modal fade" id="extendModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="/admin/licenses/{{ license.serial_key }}/extend" id="extendForm">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-calendar-plus text-primary ms-1"></i> הארכת תוקף</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small">בחר כמה ימים להוסיף לתוקף הרישיון.</p>
+        <div class="days-radio-group mb-2" id="extendDaysGroup">
+          {% for d in [30, 90, 180, 365] %}
+            <label class="days-radio">
+              <input type="radio" name="days_preset" value="{{ d }}" {% if d == 365 %}checked{% endif %}>
+              <span>{{ d }} ימים</span>
+            </label>
+          {% endfor %}
+          <label class="days-radio">
+            <input type="radio" name="days_preset" value="custom">
+            <span>מותאם</span>
+          </label>
+        </div>
+        <input type="number" name="days" id="extendDaysInput"
+               class="form-control" min="1" max="3650"
+               value="365" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ביטול</button>
+        <button type="submit" class="btn btn-primary">הארך</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var input = document.getElementById('deleteConfirmInput');
+  var btn   = document.getElementById('deleteConfirmBtn');
+  if (!input || !btn) return;
+  function update() {
+    btn.disabled = (input.value.trim() !== 'מחק');
+  }
+  input.addEventListener('input', update);
+  // Reset when modal closes.
+  var modal = document.getElementById('deleteModal');
+  if (modal) {
+    modal.addEventListener('hidden.bs.modal', function() {
+      input.value = '';
+      update();
+    });
+  }
+})();
+</script>
+{% endblock %}

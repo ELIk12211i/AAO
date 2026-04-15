@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}Generate License{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">יצירת רישיון</h1>
+    <p class="page-sub">צור רישיון חדש עבור לקוח</p>
+  </div>
+  <div class="page-actions">
+    <a href="/admin/licenses" class="btn btn-outline-secondary">
+      <i class="bi bi-collection ms-1"></i> כל הרישיונות
+    </a>
+  </div>
+</div>
+
+{% if error %}
+  <div class="alert alert-danger">
+    <i class="bi bi-exclamation-triangle-fill ms-1"></i> {{ error }}
+  </div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title mb-0">פרטי הרישיון</h2>
+      </div>
+      <div class="card-body">
+        <form method="post" action="/admin/generator" id="generatorForm" novalidate>
+          <div class="mb-4">
+            <label class="form-label fw-semibold">סוג רישיון</label>
+            <div class="type-radio-group" id="licenseTypeGroup">
+              <label class="type-radio">
+                <input type="radio" name="license_type" value="yearly"
+                       {% if (form.license_type or 'yearly') == 'yearly' %}checked{% endif %}>
+                <span class="type-radio-inner">
+                  <i class="bi bi-calendar-event"></i>
+                  <strong>שנתי</strong>
+                  <small>תוקף מוגדר בימים</small>
+                </span>
+              </label>
+              <label class="type-radio">
+                <input type="radio" name="license_type" value="lifetime"
+                       {% if form.license_type == 'lifetime' %}checked{% endif %}>
+                <span class="type-radio-inner">
+                  <i class="bi bi-infinity"></i>
+                  <strong>לכל החיים</strong>
+                  <small>ללא תאריך תפוגה</small>
+                </span>
+              </label>
+              <label class="type-radio">
+                <input type="radio" name="license_type" value="trial"
+                       {% if form.license_type == 'trial' %}checked{% endif %}>
+                <span class="type-radio-inner">
+                  <i class="bi bi-hourglass-split"></i>
+                  <strong>ניסיון</strong>
+                  <small>14 ימים</small>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="mb-4" id="daysSection">
+            <label class="form-label fw-semibold">משך תוקף (ימים)</label>
+            <div class="days-radio-group" id="daysRadioGroup">
+              {% for d in [30, 90, 180, 365] %}
+                <label class="days-radio">
+                  <input type="radio" name="days_preset" value="{{ d }}"
+                         {% if form.days == (d|string) %}checked{% elif not form.days and d == 365 %}checked{% endif %}>
+                  <span>{{ d }} ימים</span>
+                </label>
+              {% endfor %}
+              <label class="days-radio">
+                <input type="radio" name="days_preset" value="custom"
+                       {% if form.days and form.days|string not in ['30','90','180','365'] %}checked{% endif %}>
+                <span>מותאם</span>
+              </label>
+            </div>
+            <input type="number" name="days" id="daysCustomInput"
+                   class="form-control mt-2" min="1" max="3650"
+                   placeholder="הכנס מספר ימים"
+                   value="{{ form.days or '' }}">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="customer_name">שם לקוח</label>
+            <input type="text" name="customer_name" id="customer_name"
+                   class="form-control" value="{{ form.customer_name or '' }}"
+                   placeholder="שם מלא (לא חובה)">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="customer_email">אימייל לקוח</label>
+            <input type="email" name="customer_email" id="customer_email"
+                   class="form-control" value="{{ form.customer_email or '' }}"
+                   placeholder="name@example.com (לא חובה)">
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label" for="notes">הערות</label>
+            <textarea name="notes" id="notes" class="form-control" rows="3"
+                      placeholder="פנימי בלבד (לא חובה)">{{ form.notes or '' }}</textarea>
+          </div>
+
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-lg">
+              <i class="bi bi-magic ms-1"></i> צור רישיון
+            </button>
+            <button type="reset" class="btn btn-outline-secondary btn-lg" id="resetFormBtn">
+              נקה
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    {% if created %}
+      <div class="card result-card">
+        <div class="card-header result-header">
+          <h2 class="card-title mb-0">
+            <i class="bi bi-check-circle-fill"></i> הרישיון נוצר בהצלחה
+          </h2>
+        </div>
+        <div class="card-body">
+          <label class="form-label small text-muted">מפתח רישיון</label>
+          <div class="key-display">
+            <code id="generatedKey">{{ created.license_key or created.serial_key }}</code>
+            <button type="button" class="btn btn-primary btn-sm copy-btn"
+                    data-copy-target="#generatedKey">
+              <i class="bi bi-clipboard"></i>
+              <span class="copy-label">העתק</span>
+            </button>
+          </div>
+
+          <dl class="result-meta mt-3">
+            <dt>סוג</dt>
+            <dd>{{ created.license_type }}</dd>
+            <dt>סטטוס</dt>
+            <dd>{{ created.status }}</dd>
+            {% if created.expires_at %}
+              <dt>תפוגה</dt>
+              <dd>{{ created.expires_at|localdate }}</dd>
+            {% endif %}
+            {% if created.customer_name %}
+              <dt>לקוח</dt>
+              <dd>{{ created.customer_name }}</dd>
+            {% endif %}
+            {% if created.customer_email %}
+              <dt>אימייל</dt>
+              <dd>{{ created.customer_email }}</dd>
+            {% endif %}
+            <dt>נוצר</dt>
+            <dd>{{ created.created_at|localdt }}</dd>
+          </dl>
+
+          <div class="d-flex gap-2 mt-3">
+            <a href="/admin/generator" class="btn btn-outline-primary flex-grow-1">
+              <i class="bi bi-plus-lg ms-1"></i> צור נוסף
+            </a>
+            <a href="/admin/licenses/{{ created.serial_key }}" class="btn btn-outline-secondary flex-grow-1">
+              <i class="bi bi-eye ms-1"></i> הצג פרטים
+            </a>
+          </div>
+        </div>
+      </div>
+    {% else %}
+      <div class="card tips-card">
+        <div class="card-body">
+          <h3 class="card-title"><i class="bi bi-info-circle"></i> טיפים</h3>
+          <ul class="tips-list">
+            <li><strong>שנתי</strong> — בחר מספר ימים (ברירת מחדל 365).</li>
+            <li><strong>לכל החיים</strong> — רישיון ללא תאריך תפוגה.</li>
+            <li><strong>ניסיון</strong> — תוקף 14 ימים.</li>
+            <li>לאחר יצירה, מפתח הרישיון יוצג לצד הטופס עם כפתור העתקה מהיר.</li>
+            <li>שדות לקוח והערות הם לשימוש פנימי בלבד.</li>
+          </ul>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
